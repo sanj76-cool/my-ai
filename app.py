@@ -3,6 +3,7 @@ import json
 import operator
 import random
 import re
+import xml.etree.ElementTree as ET
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
@@ -163,6 +164,34 @@ def wikipedia_answer(question):
         return "I couldn't reach Wikipedia just now. Check your internet connection and try again."
 
 
+@st.cache_data(ttl=900)
+def get_bbc_headlines(feed_url):
+    request = Request(
+        feed_url,
+        headers={"User-Agent": "StudyAI/1.0 (Streamlit app)"},
+    )
+
+    try:
+        with urlopen(request, timeout=10) as response:
+            xml_data = response.read()
+    except (HTTPError, URLError, TimeoutError) as error:
+        raise RuntimeError("Could not reach the BBC news feed.") from error
+
+    try:
+        root = ET.fromstring(xml_data)
+    except ET.ParseError as error:
+        raise RuntimeError("The BBC news feed returned unreadable data.") from error
+
+    headlines = []
+    for item in root.findall("./channel/item")[:10]:
+        title = item.findtext("title")
+        link = item.findtext("link")
+        if title and link:
+            headlines.append({"title": title, "link": link})
+
+    return headlines
+
+
 def get_response(message):
     lower = message.strip().lower()
 
@@ -226,6 +255,26 @@ def get_response(message):
 
 st.title("🤖 Study AI")
 st.caption("Ask questions, calculate, and quiz yourself")
+
+st.subheader("📰 BBC News")
+feeds = {
+    "Top stories": "https://feeds.bbci.co.uk/news/rss.xml",
+    "World": "https://feeds.bbci.co.uk/news/world/rss.xml",
+}
+section = st.selectbox("Choose a news section", list(feeds))
+
+try:
+    headlines = get_bbc_headlines(feeds[section])
+    if headlines:
+        for item in headlines:
+            st.markdown(f"- [{item['title']}]({item['link']})")
+    else:
+        st.info("No headlines were found in this feed.")
+except RuntimeError as error:
+    st.error(str(error))
+
+st.caption("Headlines and articles are from BBC News. Open the links to read the articles.")
+st.divider()
 
 with st.sidebar:
     st.header("📚 Flashcards")
