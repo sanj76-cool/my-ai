@@ -1,13 +1,16 @@
 import ast
 import operator
+import os
 import random
 import re
+
 import streamlit as st
+from openai import OpenAI, OpenAIError
 
 st.set_page_config(
     page_title="Study AI",
     page_icon="🤖",
-    layout="centered"
+    layout="centered",
 )
 
 OPERATORS = {
@@ -33,7 +36,7 @@ if "flashcards" not in st.session_state:
 
 def calculate(expression):
     if len(expression) > 100:
-        raise ValueError("Expression too long")
+        raise ValueError("That calculation is too long.")
 
     def solve(node):
         if isinstance(node, ast.Constant) and type(node.value) in (int, float):
@@ -44,19 +47,19 @@ def calculate(expression):
             right = solve(node.right)
 
             if isinstance(node.op, ast.Pow) and abs(right) > 10:
-                raise ValueError("Power too large")
+                raise ValueError("That power is too large.")
 
             result = OPERATORS[type(node.op)](left, right)
 
             if abs(result) > 10**100:
-                raise ValueError("Answer too large")
+                raise ValueError("The answer is too large.")
 
             return result
 
         if isinstance(node, ast.UnaryOp) and type(node.op) in OPERATORS:
             return OPERATORS[type(node.op)](solve(node.operand))
 
-        raise ValueError("Invalid expression")
+        raise ValueError("Please enter a valid maths expression.")
 
     tree = ast.parse(expression, mode="eval")
     return solve(tree.body)
@@ -70,92 +73,103 @@ def extract_math(message):
             return original[len(prefix):].strip()
 
     if re.fullmatch(r"[\d\s+\-*/().%]+", original):
-        if any(character.isdigit() for character in original):
-            if any(character in "+-*/%" for character in original):
-                return original
+        if any(char.isdigit() for char in original) and any(
+            char in "+-*/%" for char in original
+        ):
+            return original
 
     return None
 
 
-def get_response(message):
-    original = message.strip()
-    lower = original.lower()
+def ask_ai():
+    api_key = os.getenv("OPENAI_API_KEY")
+    if not api_key:
+        return (
+            "AI answers aren't set up yet. Set the OPENAI_API_KEY "
+            "environment variable, then restart the app."
+        )
 
-    math_expression = extract_math(original)
+    history = [
+        {"role": msg["role"], "content": msg["content"]}
+        for msg in st.session_state.messages[-12:]
+    ]
+
+    try:
+        client = OpenAI(api_key=api_key)
+        response = client.responses.create(
+            model="gpt-4.1-mini",
+            instructions=(
+                "You are a friendly study assistant. Answer general-knowledge "
+                "questions clearly and accurately. Explain things simply, and "
+                "say when you are uncertain."
+            ),
+            input=history,
+        )
+        return response.output_text.strip()
+    except OpenAIError as error:
+        return f"AI request failed: {error}"
+
+
+def get_response(message):
+    lower = message.strip().lower()
+
+    math_expression = extract_math(message)
     if math_expression:
         try:
             answer = calculate(math_expression)
-            return f"🧮 Calculation:\n\n**{math_expression} = {answer}**"
+            return f"🧮 **{math_expression} = {answer}**"
         except ZeroDivisionError:
             return "You cannot divide a number by zero."
         except (ValueError, SyntaxError, TypeError, OverflowError):
-            return "I couldn't calculate that. Please enter a valid expression."
+            return "I couldn't solve that. Please enter a valid maths expression."
 
     if lower in ("hi", "hello", "hey"):
-        return "Hello! I can chat, solve maths, create flashcards, and run quizzes."
-
-    if "your name" in lower:
-        return "I am Study AI, your study assistant!"
-
-    if "how are you" in lower:
-        return "I'm ready to help you study!"
-
-    if "python" in lower:
-        return "Python is a programming language used for software, automation, data science, and AI."
+        return "Hello! I can answer questions, solve maths, and help you study."
 
     if "quiz" in lower or "test me" in lower:
         if not st.session_state.flashcards:
             return "Add a flashcard first, then ask me to start a quiz."
 
         card = random.choice(st.session_state.flashcards)
-        st.session_state["quiz_answer"] = card["answer"]
-        return f"📝 Quiz: **{card['question']}**"
+        st.session_state.quiz_answer = card["answer"]
+        return f"📝 Quiz: **{card['question']}**\n\nType `show answer` when you're ready."
 
-    if "flashcard" in lower or "card" in lower:
-        count = len(st.session_state.flashcards)
-        return f"You have {count} flashcard(s). Add or manage them in the sidebar."
+    if lower in ("show answer", "answer"):
+        answer = st.session_state.get("quiz_answer")
+        if not answer:
+            return "Start a quiz first by typing `quiz me`."
+        st.session_state.pop("quiz_answer", None)
+        return f"The answer is: **{answer}**"
 
     if "hint" in lower:
         answer = st.session_state.get("quiz_answer")
         if not answer:
-            return "Start a quiz with 'quiz me' first."
-        return f"Hint: it starts with '{answer[0]}'."
-
-    if lower in ("answer", "show answer"):
-        answer = st.session_state.get("quiz_answer")
-        if not answer:
-            return "Start a quiz with 'quiz me' first."
-        st.session_state.pop("quiz_answer", None)
-        return f"The answer is: **{answer}**"
+            return "Start a quiz first by typing `quiz me`."
+        return f"Hint: the answer starts with **{answer[0]}**."
 
     if "study tip" in lower:
-        tips = [
-            "Study in 25-minute sessions, then take a 5-minute break.",
-            "Explain the topic in your own words.",
-            "Test yourself instead of only rereading notes.",
-            "Review difficult cards more often.",
-        ]
-        return random.choice(tips)
+        return random.choice([
+            "Study for 25 minutes, then take a 5-minute break.",
+            "Try explaining the topic in your own words.",
+            "Test yourself instead of only rereading your notes.",
+            "Review difficult flashcards more often.",
+        ])
 
     if lower == "help":
         return (
-            "Try:\n"
+            "Try asking a general question, or use:\n"
             "• `Calculate 10 * (5 + 2)`\n"
-            "• `Quiz me`\n"
-            "• `Show answer`\n"
+            "• `Quiz me` and then `Show answer`\n"
             "• `Give me a study tip`\n"
-            "• `Python`\n"
-            "• Add flashcards from the sidebar"
+            "• Add flashcards in the sidebar"
         )
 
-    return (
-        "I don't know that yet, but I can help with maths, flashcards, "
-        "quizzes, Python, and study tips. Type `help` to see options."
-    )
+    # Questions not handled above are sent to the AI model.
+    return ask_ai()
 
 
 st.title("🤖 Study AI")
-st.caption("Chat, calculate, learn, and quiz yourself")
+st.caption("Ask questions, calculate, and quiz yourself")
 
 with st.sidebar:
     st.header("📚 Flashcards")
@@ -172,7 +186,7 @@ with st.sidebar:
             st.success("Flashcard added!")
             st.rerun()
         else:
-            st.warning("Enter both a question and answer.")
+            st.warning("Enter both a question and an answer.")
 
     st.divider()
 
@@ -191,9 +205,11 @@ with st.sidebar:
         st.session_state.pop("quiz_answer", None)
         st.rerun()
 
+
 for message in st.session_state.messages:
     with st.chat_message(message["role"]):
         st.write(message["content"])
+
 
 user_input = st.chat_input("Ask Study AI...")
 
