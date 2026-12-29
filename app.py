@@ -9,6 +9,12 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
 
+from collections import Counter
+from io import BytesIO
+
+from docx import Document
+from pypdf import PdfReader
+
 import streamlit as st
 
 
@@ -253,28 +259,114 @@ def get_response(message):
 
     return wikipedia_answer(message)
 
+STOP_WORDS = {
+    "a", "an", "and", "are", "as", "at", "be", "been", "but", "by",
+    "for", "from", "had", "has", "have", "he", "her", "his", "in",
+    "is", "it", "its", "of", "on", "or", "that", "the", "their",
+    "this", "to", "was", "were", "will", "with",
+}
+
+
+def extract_document_text(uploaded_file):
+    file_name = uploaded_file.name.lower()
+    file_bytes = uploaded_file.getvalue()
+
+    if file_name.endswith(".txt"):
+        text = file_bytes.decode("utf-8-sig")
+    elif file_name.endswith(".pdf"):
+        reader = PdfReader(BytesIO(file_bytes))
+        if reader.is_encrypted:
+            raise ValueError("This PDF is password-protected.")
+        text = "\n".join(page.extract_text() or "" for page in reader.pages)
+    elif file_name.endswith(".docx"):
+        document = Document(BytesIO(file_bytes))
+        paragraphs = [paragraph.text for paragraph in document.paragraphs]
+        tables = [
+            " ".join(cell.text for cell in row.cells)
+            for table in document.tables
+            for row in table.rows
+        ]
+        text = "\n".join(paragraphs + tables)
+    else:
+        raise ValueError("Choose a PDF, DOCX, or TXT file.")
+
+    if not text.strip():
+        raise ValueError(
+            "No readable text was found. Scanned PDFs need OCR before "
+            "they can be summarized."
+        )
+
+    return text
+
+
+def summarize_document(text, maximum_sentences=5):
+    sentences = [
+        sentence.strip()
+        for sentence in re.split(r"(?<=[.!?])\s+|\n+", text)
+        if sentence.strip()
+    ]
+    if not sentences:
+        return []
+
+    words = [
+        word.lower()
+        for word in re.findall(r"\b[\w'-]+\b", text)
+        if word.lower() not in STOP_WORDS and len(word) > 2
+    ]
+    frequencies = Counter(words)
+
+    if not frequencies:
+        return sentences[:maximum_sentences]
+
+    scored_sentences = []
+    for index, sentence in enumerate(sentences):
+        sentence_words = [
+            word.lower()
+            for word in re.findall(r"\b[\w'-]+\b", sentence)
+            if word.lower() not in STOP_WORDS and len(word) > 2
+        ]
+        score = sum(frequencies[word] for word in sentence_words)
+        scored_sentences.append((score, index, sentence))
+
+    selected = sorted(
+        scored_sentences,
+        key=lambda item: (-item[0], item[1]),
+    )[:maximum_sentences]
+
+    return [
+        sentence
+        for _, _, sentence in sorted(selected, key=lambda item: item[1])
+    ]
+
 
 st.title("🤖 Study AI")
 st.caption("Ask questions, calculate, and quiz yourself")
 
-st.subheader("📰 BBC News")
-feeds = {
-    "Top stories": "https://feeds.bbci.co.uk/news/rss.xml",
-    "World": "https://feeds.bbci.co.uk/news/world/rss.xml",
-}
-section = st.selectbox("Choose a news section", list(feeds))
+st.subheader("📄 Document overview")
+uploaded_document = st.file_uploader(
+    "Upload a PDF, DOCX, or TXT file (up to 10 MB)",
+    type=["pdf", "docx", "txt"],
+)
 
-try:
-    headlines = get_bbc_headlines(feeds[section])
-    if headlines:
-        for item in headlines:
-            st.markdown(f"- [{item['title']}]({item['link']})")
+if uploaded_document:
+    if uploaded_document.size > 10 * 1024 * 1024:
+        st.error("The file is larger than 10 MB.")
     else:
-        st.info("No headlines were found in this feed.")
-except RuntimeError as error:
-    st.error(str(error))
+        try:
+            document_text = extract_document_text(uploaded_document)
+            overview = summarize_document(document_text)
 
-st.caption("Headlines and articles are from BBC News. Open the links to read the articles.")
+            st.caption(
+                f"{uploaded_document.name} · "
+                f"{len(document_text.split())} words"
+            )
+            st.markdown("**Key points**")
+            for sentence in overview:
+                st.write(f"- {sentence}")
+
+        except (UnicodeDecodeError, ValueError) as error:
+            st.error(f"Could not read this document: {error}")
+
 st.divider()
 
 with st.sidebar:
