@@ -4,6 +4,7 @@ import operator
 import random
 import re
 import xml.etree.ElementTree as ET
+import html
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
@@ -171,6 +172,57 @@ def wikipedia_answer(question):
 
 
 @st.cache_data(ttl=900)
+
+def scholarly_answer(question):
+    params = urlencode({
+        "query.bibliographic": question,
+        "rows": 3,
+        "select": "title,author,published,URL,abstract",
+    })
+    request = Request(
+        f"https://api.crossref.org/works?{params}",
+        headers={"User-Agent": "StudyAI/1.0 (educational app)"},
+    )
+
+    try:
+        with urlopen(request, timeout=10) as response:
+            data = json.loads(response.read().decode("utf-8"))
+    except (HTTPError, URLError, TimeoutError, json.JSONDecodeError):
+        return "I couldn't reach the scholarly search service."
+
+    papers = data.get("message", {}).get("items", [])
+    if not papers:
+        return "I couldn't find matching scholarly papers."
+
+    results = []
+    for paper in papers:
+        title = (paper.get("title") or ["Untitled paper"])[0]
+        authors = paper.get("author", [])
+        author_names = [
+            " ".join(
+                part for part in (author.get("given"), author.get("family")) if part
+            )
+            for author in authors[:3]
+        ]
+        date_parts = paper.get("published", {}).get("date-parts", [[]])[0]
+        year = date_parts[0] if date_parts else "Year unavailable"
+
+        abstract = html.unescape(paper.get("abstract", ""))
+        abstract = re.sub(r"<[^>]*>", " ", abstract)
+        abstract = re.sub(r"\s+", " ", abstract).strip()
+
+        results.append(f"**{title}** ({year})")
+        if author_names:
+            results.append(f"Authors: {', '.join(author_names)}")
+        results.append(
+            f"Abstract: {abstract[:800]}" if abstract else "Abstract not available."
+        )
+        if paper.get("URL"):
+            results.append(f"Paper: {paper['URL']}")
+        results.append("---")
+
+    return "\n\n".join(results[:-1])
+
 def get_bbc_headlines(feed_url):
     request = Request(
         feed_url,
@@ -256,7 +308,13 @@ def get_response(message):
         if any(phrase in lower for phrase in phrases):
             return answer
 
-    return wikipedia_answer(message)
+scholar_result = scholarly_answer(message)
+wikipedia_result = wikipedia_answer(message)
+
+return (
+    f"**Scholarly papers**\n\n{scholar_result}"
+    f"\n\n---\n\n**Wikipedia**\n\n{wikipedia_result}"
+)
 
 STOP_WORDS = {
     "a", "an", "and", "are", "as", "at", "be", "been", "but", "by",
