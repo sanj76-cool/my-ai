@@ -453,28 +453,4 @@ for chat_message in st.session_state.messages:
                 chat_message["content"]
             )
 
-for chat_message in st.session_state.messages:
-    with st.chat_message(chat_message["role"]):
-        st.write(chat_message["content"])
-
-st.markdown(
-    '<div id="latest-chat-message"></div>',
-    unsafe_allow_html=True,
-)
-
-user_input = st.chat_input("Ask Study AI...")
-
-if user_input:
-    st.session_state.messages.append({
-        "role": "user",
-        "content": user_input,
-    })
-
-    response = get_response(user_input)
-
-    st.session_state.messages.append({
-        "role": "assistant",
-        "content": response,
-    })
-
     st.rerun()
