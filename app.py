@@ -5,7 +5,6 @@ import operator
 import random
 import re
 import xml.etree.ElementTree as ET
-import document
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
