@@ -1,4 +1,3 @@
-
 import ast
 import json
 import operator
@@ -403,6 +402,7 @@ with st.sidebar:
         st.session_state.pop("quiz_answer", None)
         st.rerun()
 
+
 st.markdown(
     """
     <style>
@@ -424,11 +424,6 @@ st.markdown(
         text-decoration: none;
         box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
     }
-
-    .chat-scroll-latest:hover {
-        border-color: var(--primary-color);
-        color: var(--primary-color);
-    }
     </style>
     <a class="chat-scroll-latest"
        href="#latest-chat-message"
@@ -440,18 +435,24 @@ st.markdown(
 for chat_message in st.session_state.messages:
     if chat_message["role"] == "user":
         left_space, right_message = st.columns([1, 3])
-
         with right_message:
             st.chat_message("user", avatar="🧑").write(
                 chat_message["content"]
             )
     else:
         left_message, right_space = st.columns([3, 1])
-
         with left_message:
             st.chat_message("assistant", avatar="🤖").write(
                 chat_message["content"]
             )
+
+st.markdown(
+    '<div id="latest-chat-message"></div>',
+    unsafe_allow_html=True,
+)
+
+user_input = st.chat_input("Ask Study AI...")
+
 if user_input:
     st.session_state.messages.append({
         "role": "user",
@@ -464,4 +465,5 @@ if user_input:
         "role": "assistant",
         "content": response,
     })
+    
     st.rerun()
