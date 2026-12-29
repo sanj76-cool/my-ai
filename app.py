@@ -437,39 +437,21 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-st.markdown(
-    """
-    <style>
-    .chat-scroll-latest {
-        position: fixed;
-        right: 1.5rem;
-        bottom: 5.5rem;
-        z-index: 1000;
-        display: inline-flex;
-        width: 3rem;
-        height: 3rem;
-        align-items: center;
-        justify-content: center;
-        border: 1px solid rgba(128, 128, 128, 0.4);
-        border-radius: 50%;
-        background: var(--secondary-background-color);
-        color: var(--text-color);
-        font-size: 1.5rem;
-        text-decoration: none;
-        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
-    }
+for chat_message in st.session_state.messages:
+    if chat_message["role"] == "user":
+        left_space, right_message = st.columns([1, 3])
 
-    .chat-scroll-latest:hover {
-        border-color: var(--primary-color);
-        color: var(--primary-color);
-    }
-    </style>
-    <a class="chat-scroll-latest"
-       href="#latest-chat-message"
-       title="Go to latest message">↓</a>
-    """,
-    unsafe_allow_html=True,
-)
+        with right_message:
+            st.chat_message("user", avatar="🧑").write(
+                chat_message["content"]
+            )
+    else:
+        left_message, right_space = st.columns([3, 1])
+
+        with left_message:
+            st.chat_message("assistant", avatar="🤖").write(
+                chat_message["content"]
+            )
 
 for chat_message in st.session_state.messages:
     with st.chat_message(chat_message["role"]):
