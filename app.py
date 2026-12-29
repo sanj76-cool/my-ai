@@ -308,13 +308,13 @@ def get_response(message):
         if any(phrase in lower for phrase in phrases):
             return answer
 
-scholar_result = scholarly_answer(message)
-wikipedia_result = wikipedia_answer(message)
+    scholar_result = scholarly_answer(message)
+    wikipedia_result = wikipedia_answer(message)
 
-return (
-    f"**Scholarly papers**\n\n{scholar_result}"
-    f"\n\n---\n\n**Wikipedia**\n\n{wikipedia_result}"
-)
+    return (
+        f"**Scholarly papers**\n\n{scholar_result}"
+        f"\n\n---\n\n**Wikipedia**\n\n{wikipedia_result}"
+    ) 
 
 STOP_WORDS = {
     "a", "an", "and", "are", "as", "at", "be", "been", "but", "by",
