@@ -403,11 +403,82 @@ with st.sidebar:
         st.session_state.pop("quiz_answer", None)
         st.rerun()
 
+st.markdown(
+    """
+    <style>
+    .chat-scroll-latest {
+        position: fixed;
+        right: 1.5rem;
+        bottom: 5.5rem;
+        z-index: 1000;
+        display: inline-flex;
+        width: 3rem;
+        height: 3rem;
+        align-items: center;
+        justify-content: center;
+        border: 1px solid rgba(128, 128, 128, 0.4);
+        border-radius: 50%;
+        background: var(--secondary-background-color);
+        color: var(--text-color);
+        font-size: 1.5rem;
+        text-decoration: none;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+    }
+
+    .chat-scroll-latest:hover {
+        border-color: var(--primary-color);
+        color: var(--primary-color);
+    }
+    </style>
+    <a class="chat-scroll-latest"
+       href="#latest-chat-message"
+       title="Go to latest message">↓</a>
+    """,
+    unsafe_allow_html=True,
+)
+
+st.markdown(
+    """
+    <style>
+    .chat-scroll-latest {
+        position: fixed;
+        right: 1.5rem;
+        bottom: 5.5rem;
+        z-index: 1000;
+        display: inline-flex;
+        width: 3rem;
+        height: 3rem;
+        align-items: center;
+        justify-content: center;
+        border: 1px solid rgba(128, 128, 128, 0.4);
+        border-radius: 50%;
+        background: var(--secondary-background-color);
+        color: var(--text-color);
+        font-size: 1.5rem;
+        text-decoration: none;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+    }
+
+    .chat-scroll-latest:hover {
+        border-color: var(--primary-color);
+        color: var(--primary-color);
+    }
+    </style>
+    <a class="chat-scroll-latest"
+       href="#latest-chat-message"
+       title="Go to latest message">↓</a>
+    """,
+    unsafe_allow_html=True,
+)
 
 for chat_message in st.session_state.messages:
     with st.chat_message(chat_message["role"]):
         st.write(chat_message["content"])
 
+st.markdown(
+    '<div id="latest-chat-message"></div>',
+    unsafe_allow_html=True,
+)
 
 user_input = st.chat_input("Ask Study AI...")
 
