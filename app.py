@@ -452,5 +452,16 @@ for chat_message in st.session_state.messages:
             st.chat_message("assistant", avatar="🤖").write(
                 chat_message["content"]
             )
+if user_input:
+    st.session_state.messages.append({
+        "role": "user",
+        "content": user_input,
+    })
 
+    response = get_response(user_input)
+
+    st.session_state.messages.append({
+        "role": "assistant",
+        "content": response,
+    })
     st.rerun()
